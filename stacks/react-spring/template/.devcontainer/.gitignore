@@ -1,0 +1,2 @@
+# Gerado no host a partir do perfil seccomp local do Podman.
+.seccomp-ai-jail.json

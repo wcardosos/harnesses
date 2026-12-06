@@ -1,0 +1,34 @@
+#!/bin/sh
+# Roda DENTRO da jaula, antes do comando final.
+# JVM (Gradle, Maven, testes) ignora HTTPS_PROXY: traduz o proxy do ai-jail
+# para propriedades de sistema Java. A porta é lida em tempo de execução.
+p="${HTTPS_PROXY:-${https_proxy:-}}"
+if [ -n "$p" ]; then
+  hp="${p#*://}"; hp="${hp%%/*}"
+  host="${hp%:*}"; port="${hp##*:}"
+  JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Dhttps.proxyHost=$host -Dhttps.proxyPort=$port -Dhttp.proxyHost=$host -Dhttp.proxyPort=$port -Dhttp.nonProxyHosts=localhost|127.0.0.1|[::1]"
+  export JAVA_TOOL_OPTIONS
+fi
+
+# Maven ignora as propriedades de proxy da JVM: precisa de <proxies> no
+# settings.xml. O $HOME da jaula é descartável, então o arquivo é gerado a cada
+# execução, com o repositório local apontando para o cache persistente.
+if [ -n "${HARNESS_M2_REPO:-}" ]; then
+  mkdir -p "$HOME/.m2" "$HARNESS_M2_REPO"
+  {
+    echo '<settings>'
+    echo "  <localRepository>$HARNESS_M2_REPO</localRepository>"
+    if [ -n "$p" ]; then
+      echo '  <proxies>'
+      for proto in http https; do
+        echo "    <proxy><id>jail-$proto</id><active>true</active><protocol>$proto</protocol>"
+        echo "      <host>$host</host><port>$port</port>"
+        echo '      <nonProxyHosts>localhost|127.0.0.1</nonProxyHosts></proxy>'
+      done
+      echo '  </proxies>'
+    fi
+    echo '</settings>'
+  } > "$HOME/.m2/settings.xml"
+fi
+mkdir -p "${GRADLE_USER_HOME:-/tmp}" "${COREPACK_HOME:-/tmp}" 2>/dev/null || true
+exec "$@"

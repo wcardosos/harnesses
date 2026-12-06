@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# harness — constrói imagens de stack e instala o devcontainer em projetos.
+#
+#   harness build <stack>               constrói localhost/harness-<stack>:<versão>
+#   harness init  <stack> <projeto>     copia o .devcontainer da stack para o projeto
+#   harness list                        lista as stacks
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+STACKS="$HERE/stacks"
+
+die() { echo "harness: $*" >&2; exit 1; }
+
+stack_dir() {
+  local s="${1:-}"
+  [[ -n "$s" ]] || die "informe a stack (ex.: react-spring)"
+  [[ -d "$STACKS/$s" ]] || die "stack desconhecida: $s (veja: harness list)"
+  echo "$STACKS/$s"
+}
+
+image_ref() { echo "localhost/harness-$1:$(tr -d '[:space:]' < "$STACKS/$1/VERSION")"; }
+
+cmd_build() {
+  local dir; dir="$(stack_dir "${1:-}")"
+  [[ "$(id -u)" -ne 0 ]] || die "rode como usuário comum (Podman rootless)"
+  podman build -t "$(image_ref "$1")" -f "$dir/image/Containerfile" "$dir/image"
+  echo "harness: imagem $(image_ref "$1") pronta"
+}
+
+cmd_init() {
+  local dir target
+  dir="$(stack_dir "${1:-}")"
+  target="${2:-}"
+  [[ -n "$target" ]] || die "informe o diretório do projeto"
+  [[ -d "$target" ]] || die "diretório não existe: $target"
+  [[ ! -e "$target/.devcontainer" ]] || die "$target/.devcontainer já existe; remova ou atualize manualmente"
+  podman image exists "$(image_ref "$1")" || echo "harness: aviso: imagem $(image_ref "$1") ainda não construída (harness build $1)"
+
+  cp -r "$dir/template/.devcontainer" "$target/.devcontainer"
+  sed -i "s|__HARNESS_IMAGE__|$(image_ref "$1")|" "$target/.devcontainer/devcontainer.json"
+  echo "harness: .devcontainer instalado em $target (imagem $(image_ref "$1"))"
+  echo "harness: abra a pasta no VS Code e use 'Dev Containers: Reopen in Container'"
+}
+
+cmd_list() {
+  for d in "$STACKS"/*/; do
+    s="$(basename "$d")"; echo "$s  $(image_ref "$s")"
+  done
+}
+
+case "${1:-}" in
+  build) shift; cmd_build "$@" ;;
+  init)  shift; cmd_init "$@" ;;
+  list)  cmd_list ;;
+  *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

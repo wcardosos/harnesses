@@ -1,0 +1,3 @@
+# Hosts extras que o agente pode acessar neste projeto (um por linha).
+# Soma-se a /etc/harness/allowlist da imagem. Somente leitura dentro da jaula.
+# Cada host aqui é um destino possível de exfiltração: adicione com critério.

@@ -1,0 +1,21 @@
+# Hosts liberados para a jaula do agente (um por linha; subdomínios inclusos).
+# Hosts extras por projeto: .devcontainer/allowlist.extra (somente leitura na jaula).
+# NÃO incluir github.com: seria canal de exfiltração (push com credencial do atacante).
+
+# Claude Code (API + login OAuth da assinatura)
+api.anthropic.com
+claude.ai
+platform.claude.com
+
+# npm / pnpm / corepack
+registry.npmjs.org
+
+# Maven Central (dependências Java, binários do Postgres embutido)
+repo.maven.apache.org
+repo1.maven.org
+
+# Gradle (wrapper e plugin portal)
+services.gradle.org
+downloads.gradle.org
+plugins.gradle.org
+plugins-artifacts.gradle.org
