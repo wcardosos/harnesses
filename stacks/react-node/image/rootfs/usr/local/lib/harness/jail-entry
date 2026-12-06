@@ -1,0 +1,17 @@
+#!/bin/sh
+# Roda DENTRO da jaula, antes do comando final.
+# npm, pnpm e corepack já respeitam HTTPS_PROXY. O fetch/http nativos do Node
+# (backend, scripts, testes) só usam o proxy com NODE_USE_ENV_PROXY=1; sem isso
+# tentam rota direta, que a jaula bloqueia.
+p="${HTTPS_PROXY:-${https_proxy:-}}"
+if [ -n "$p" ]; then
+  export NODE_USE_ENV_PROXY=1
+  # Chamadas locais (supertest, servidor de teste em 127.0.0.1) não passam
+  # pelo proxy.
+  np="localhost,127.0.0.1,::1"
+  NO_PROXY="${NO_PROXY:+$NO_PROXY,}$np"
+  no_proxy="${no_proxy:+$no_proxy,}$np"
+  export NO_PROXY no_proxy
+fi
+mkdir -p "${COREPACK_HOME:-/tmp}" "${npm_config_cache:-/tmp}" 2>/dev/null || true
+exec "$@"

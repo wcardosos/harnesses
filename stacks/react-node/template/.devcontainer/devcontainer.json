@@ -1,0 +1,68 @@
+// Gerado por `harness init react-node`. Somente leitura dentro da jaula do agente.
+{
+  "name": "react-node (harness)",
+  "image": "__HARNESS_IMAGE__",
+
+  // Roda NO HOST antes de criar o container: gera o perfil seccomp a partir do
+  // perfil padrão do Podman instalado na sua máquina.
+  "initializeCommand": "python3 ${localWorkspaceFolder}/.devcontainer/gen-seccomp.py",
+
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  "workspaceFolder": "/workspace",
+
+  // Camada externa validada no spike (variante 1-alvo, 19/19).
+  "runArgs": [
+    "--userns=keep-id:uid=1000,gid=1000",
+    "--cap-drop=ALL",
+    "--security-opt=no-new-privileges",
+    "--security-opt=systempaths=unconfined",
+    "--security-opt=seccomp=${localWorkspaceFolder}/.devcontainer/.seccomp-ai-jail.json"
+  ],
+
+  "mounts": [
+    // Login do Claude Code e histórico (sobrevive a rebuild; nunca montado do host).
+    "source=harness-${devcontainerId}-claude,target=/home/node/.claude,type=volume",
+    // Dados do Postgres de uso humano.
+    "source=harness-${devcontainerId}-pgdata,target=/home/node/.local/share/pgdata,type=volume",
+    // Caches de dependências usados só pela jaula (npm, pnpm, corepack).
+    "source=harness-${devcontainerId}-jailcache,target=/home/node/.jail-cache,type=volume"
+  ],
+
+  "containerUser": "node",
+  "remoteUser": "node",
+  "updateRemoteUserUID": false,
+
+  "postStartCommand": "harness-postgres start",
+
+  // Portas do container expostas no host (via túnel do VS Code).
+  // Só funcionam para processos rodando FORA da jaula (seu terminal).
+  "forwardPorts": [3000, 5173],
+  "portsAttributes": {
+    "3000": { "label": "backend (Node)", "onAutoForward": "notify" },
+    "5173": { "label": "frontend (Vite)", "onAutoForward": "notify" }
+  },
+
+  // Processos FORA da jaula (git do VS Code, terminal) ignoram hooks e fsmonitor
+  // do repositório: são arquivos que o agente poderia ter escrito.
+  "remoteEnv": {
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "core.hooksPath",
+    "GIT_CONFIG_VALUE_0": "/usr/local/share/harness/no-git-hooks",
+    "GIT_CONFIG_KEY_1": "core.fsmonitor",
+    "GIT_CONFIG_VALUE_1": "false"
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "editorconfig.editorconfig"
+      ],
+      "settings": {
+        "task.allowAutomaticTasks": "off",
+        "git.autofetch": false
+      }
+    }
+  }
+}

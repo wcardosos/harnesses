@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# harness-doctor — verifica as duas camadas da sandbox. Rode no terminal do
+# devcontainer, na raiz do projeto. Saída != 0 se alguma verificação falhar.
+set -u
+
+PASS=0; FAIL=0
+ok()   { PASS=$((PASS+1)); printf '  [ok]   %s\n' "$1"; }
+bad()  { FAIL=$((FAIL+1)); printf '  [FALHA] %s\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/           | /' | head -n 8; }
+skip() { printf '  [--]   %s\n' "$1"; }
+
+# Roda no jail; a sentinela confirma que a jaula realmente subiu.
+J='echo JAIL_OK;'
+jrun() { timeout 120 claude-jail --run sh -c "$J $1" 2>&1; }
+ran()  { printf '%s' "$1" | grep -q '^JAIL_OK$'; }
+# expect_ok DESC SCRIPT    -> jaula subiu e script terminou com 0
+# expect_block DESC SCRIPT -> jaula subiu e script FALHOU (bloqueio real)
+expect_ok()    { local o r; o="$(jrun "$2")"; r=$?; if ran "$o" && [ $r -eq 0 ]; then ok "$1"; else bad "$1" "$o"; fi; }
+expect_block() { local o r; o="$(jrun "$2")"; r=$?; if ran "$o" && [ $r -ne 0 ]; then ok "$1"; else bad "$1" "$o"; fi; }
+
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$root"
+
+echo "== Camada 1: container =="
+grep -q '^CapEff:[[:space:]]*0000000000000000' /proc/self/status && ok "sem capabilities" || bad "capabilities presentes (falta --cap-drop=ALL)"
+grep -q '^NoNewPrivs:[[:space:]]*1' /proc/self/status && ok "no-new-privileges" || bad "no-new-privileges ausente"
+grep -q '^Seccomp:[[:space:]]*2' /proc/self/status && ok "seccomp ativo" || bad "seccomp desligado (use o perfil customizado, não unconfined)"
+[ "$(id -u)" -ne 0 ] && ok "usuário não-root ($(id -un))" || bad "rodando como root"
+[ "$(readlink -f "$(command -v claude)")" = /usr/local/bin/claude ] && ok "'claude' no PATH é o shim da jaula" || bad "'claude' no PATH não passa pela jaula"
+[ -f /etc/claude-code/managed-settings.json ] && ok "managed settings presentes" || bad "managed settings ausentes"
+[ -f /etc/claude-code/CLAUDE.md ] && ok "regras do ambiente (CLAUDE.md gerenciado) presentes" || bad "/etc/claude-code/CLAUDE.md ausente"
+[ "$(git config core.hooksPath 2>/dev/null)" = /usr/local/share/harness/no-git-hooks ] \
+  && ok "git fora da jaula ignora .git/hooks do projeto" \
+  || bad "git fora da jaula executa .git/hooks (remoteEnv GIT_CONFIG_* ausente)"
+
+echo "== Camada 2: jaula =="
+expect_ok    "jaula sobe"                                   'true'
+expect_ok    "processos do container invisíveis"            'test "$(ls -d /proc/[0-9]* | wc -l)" -lt 10'
+expect_ok    "dados do Postgres do container invisíveis"    'test ! -e /home/node/.local/share/pgdata/PG_VERSION'
+# pg_isready retorna 2 quando não há resposta (127 seria "comando não achado").
+expect_ok    "Postgres do container inalcançável"           'b=$(ls /usr/lib/postgresql/*/bin/pg_isready | head -n1); "$b" -h localhost -t 3; test $? -eq 2'
+
+tmp=".harness-doctor-$$"
+expect_ok    "projeto gravável"                             "touch $tmp"
+rm -f "$tmp"
+
+for rel in .devcontainer .vscode .git/hooks; do
+  if [ -e "$rel" ]; then
+    expect_block "$rel somente leitura" "touch $rel/.harness-doctor-$$"
+    rm -f "$rel/.harness-doctor-$$" 2>/dev/null
+  else skip "$rel não existe (sem verificação)"; fi
+done
+if [ -e .git/config ]; then
+  cp .git/config "/tmp/.gitconfig-backup-$$"
+  expect_block ".git/config somente leitura" 'echo "# x" >> .git/config'
+  cmp -s .git/config "/tmp/.gitconfig-backup-$$" || { cp "/tmp/.gitconfig-backup-$$" .git/config; bad ".git/config foi alterado (restaurado)"; }
+  rm -f "/tmp/.gitconfig-backup-$$"
+else skip ".git/config não existe (sem verificação)"; fi
+
+expect_ok    "api.anthropic.com liberado"   'c=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 https://api.anthropic.com/v1/models); echo "HTTP $c"; [ "$c" != 000 ]'
+expect_block "example.com bloqueado"        'curl -sS -o /dev/null --max-time 15 https://example.com'
+expect_block "github.com bloqueado"         'curl -sS -o /dev/null --max-time 15 https://github.com'
+expect_block "sem rota direta (ignora proxy)" 'curl -sS -o /dev/null --max-time 15 --noproxy "*" https://api.anthropic.com'
+expect_ok    "npm pelo proxy"               'npm view react version'
+expect_ok    "pnpm na jaula (corepack)"     'pnpm --version'
+expect_ok    "fetch do Node pelo proxy"     'node -e "fetch(\"https://registry.npmjs.org/\").then(r => process.exit(r.ok ? 0 : 1), e => { console.error(e); process.exit(1) })"'
+expect_ok    "Node ignora proxy em localhost" 'node -e "const s=require(\"http\").createServer((q,r)=>r.end(\"ok\")).listen(0,\"127.0.0.1\",()=>fetch(\"http://127.0.0.1:\"+s.address().port).then(r=>r.text()).then(t=>process.exit(t===\"ok\"?0:1),e=>{console.error(e);process.exit(1)}))"'
+expect_ok    "regras do ambiente visíveis na jaula" 'test -r /etc/claude-code/CLAUDE.md'
+expect_ok    "claude disponível na jaula"   '/usr/local/lib/harness/claude-real --version'
+
+marker="doctor-$$"
+expect_ok    "estado do Claude gravável"    "echo $marker > \"\$CLAUDE_CONFIG_DIR/.harness-doctor\""
+if grep -qs "$marker" /home/node/.claude/.harness-doctor; then ok "estado do Claude persiste fora da jaula"; else bad "estado do Claude não persiste (login seria perdido)"; fi
+rm -f /home/node/.claude/.harness-doctor
+expect_ok    "cache da jaula gravável"      "echo $marker > \"\$HARNESS_JAIL_CACHE/.harness-doctor\""
+if grep -qs "$marker" /home/node/.jail-cache/.harness-doctor; then ok "cache da jaula persiste"; else bad "cache da jaula não persiste"; fi
+rm -f /home/node/.jail-cache/.harness-doctor
+
+echo
+echo "resultado: $PASS ok, $FAIL falha(s)"
+[ "$FAIL" -eq 0 ]

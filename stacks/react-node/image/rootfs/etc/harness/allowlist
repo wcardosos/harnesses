@@ -1,0 +1,14 @@
+# Hosts liberados para a jaula do agente (um por linha; subdomínios inclusos).
+# Hosts extras por projeto: .devcontainer/allowlist.extra (somente leitura na jaula).
+# NÃO incluir github.com: seria canal de exfiltração (push com credencial do atacante).
+
+# Claude Code (API + login OAuth da assinatura)
+api.anthropic.com
+claude.ai
+platform.claude.com
+
+# npm / pnpm / corepack
+registry.npmjs.org
+
+# node-gyp: headers do Node para compilar módulos nativos do fonte
+nodejs.org

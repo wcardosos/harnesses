@@ -39,6 +39,14 @@ cmd_init() {
   cp -r "$dir/template/.devcontainer" "$target/.devcontainer"
   sed -i "s|__HARNESS_IMAGE__|$(image_ref "$1")|" "$target/.devcontainer/devcontainer.json"
   echo "harness: .devcontainer instalado em $target (imagem $(image_ref "$1"))"
+
+  # Modelo de CLAUDE.md do projeto (comum a todas as stacks); nunca sobrescreve.
+  if [[ -e "$target/CLAUDE.md" ]]; then
+    echo "harness: CLAUDE.md já existe; mantido"
+  else
+    cp "$HERE/template/CLAUDE.md" "$target/CLAUDE.md"
+    echo "harness: modelo de CLAUDE.md criado; preencha (ou rode /init no claude)"
+  fi
   echo "harness: abra a pasta no VS Code e use 'Dev Containers: Reopen in Container'"
 }
 

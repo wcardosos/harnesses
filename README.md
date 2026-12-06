@@ -37,6 +37,8 @@ bin/harness build react-spring                 # uma vez por versão da stack
 bin/harness init react-spring ~/projetos/app   # instala o .devcontainer
 ```
 
+Stacks disponíveis: `react-spring` e `react-node` (`bin/harness list`).
+
 O template traz `"image": "__HARNESS_IMAGE__"`; o `harness init` troca pelo
 nome da imagem construída (`localhost/harness-react-spring:<versão>`).
 
@@ -48,11 +50,24 @@ harness-doctor      # verifica as duas camadas — rode após o primeiro build
 claude              # já roda dentro da jaula e sem prompts de permissão
 ```
 
+## CLAUDE.md
+
+São dois arquivos com papéis separados:
+
+- **Regras do ambiente** (`/etc/claude-code/CLAUDE.md`, na imagem): explicam ao
+  agente a jaula (allowlist, sem push, Postgres inalcançável, caminhos somente
+  leitura, `$HOME` descartável). O Claude Code carrega esse caminho sozinho como
+  instrução gerenciada, em qualquer projeto, e o agente não consegue editá-lo.
+  O conteúdo é o mesmo em todas as stacks.
+- **Modelo do projeto** (`template/CLAUDE.md`): o `harness init` copia para o
+  projeto só se ele ainda não tiver um. Traz seções a preencher (ou rode
+  `/init` no `claude`) e não repete as regras do ambiente.
+
 O `claude` abre com `--dangerously-skip-permissions` por padrão: a jaula é a
 fronteira. Para outro modo, passe `--permission-mode <modo>` ou rode com
 `HARNESS_PROMPTS=1 claude`.
 
-## Stack react-spring (0.1.3)
+## Stack react-spring (0.1.4)
 
 | Item | Versão |
 |---|---|
@@ -71,9 +86,36 @@ fronteira. Para outro modo, passe `--permission-mode <modo>` ou rode com
 - **Caches da jaula** (Gradle, npm, pnpm, corepack) ficam em volume separado
   dos seus, para o agente não plantar init scripts que rodem nos seus builds.
 
+## Stack react-node (0.1.0)
+
+Frontend React e backend Node com framework livre (Express, Nest, Fastify,
+Hono etc.). Os mesmos controles da react-spring, sem a JVM.
+
+| Item | Versão |
+|---|---|
+| Base | `node:24-bookworm-slim` |
+| Front e back | Node 24 + pnpm (corepack) |
+| Módulos nativos | `python3`, `make`, `g++` (node-gyp) |
+| Postgres | 17 (uso humano, fora da jaula) |
+| ai-jail | v3.7.1 |
+| Claude Code | 2.1.337 |
+
+- **Allowlist:** registry do npm e `nodejs.org` (headers do node-gyp).
+  Ferramentas que baixam binários de fora do npm (engines do Prisma,
+  browsers do Playwright, binários pré-compilados hospedados no GitHub)
+  precisam de host em `.devcontainer/allowlist.extra` ou caem na compilação
+  do fonte. Os do GitHub não têm saída: `github.com` continua fora.
+- **Proxy no Node:** o `fetch`/`http` nativo só usa `HTTPS_PROXY` com
+  `NODE_USE_ENV_PROXY=1`. O `jail-entry` liga a variável e põe `localhost`
+  no `NO_PROXY`, para testes contra servidor local não passarem pelo proxy.
+- **Banco:** o agente não alcança o Postgres do container. Testes que tocam
+  banco usam Postgres embutido distribuído pelo npm (`embedded-postgres`,
+  ou PGlite), com a mesma major (17).
+- **Portas:** 3000 (backend) e 5173 (Vite).
+
 ## O que roda fora da jaula
 
-Tudo que **você** executa no container (`./gradlew bootRun`, `pnpm dev`, testes)
+Tudo que **você** executa no container (`./gradlew bootRun`, `pnpm dev`, `node`, testes)
 roda código que o agente escreveu, com a rede livre do container. Nesses casos
 a fronteira é só a camada 1. O harness evita apenas a execução **silenciosa**
 (hooks do git, tasks automáticas, rebuild do devcontainer).

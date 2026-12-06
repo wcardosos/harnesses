@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# claude-jail — único caminho para executar o Claude Code (ou um comando) no
+# harness: tudo roda dentro do ai-jail, com egress por allowlist.
+#
+# Formas de uso:
+#   claude-jail [args do claude...]           terminal (via shim /usr/local/bin/claude)
+#   claude-jail --run CMD [args...]           roda um comando qualquer com a mesma política
+#                                             (usado pelo harness-doctor)
+set -euo pipefail
+
+# Já dentro da jaula (ex.: o agente chamou `claude`): não aninhar outra jaula.
+if [[ "${HARNESS_IN_JAIL:-}" == 1 ]]; then
+  [[ "${1:-}" == "--run" ]] && { shift; exec "$@"; }
+  exec /usr/local/lib/harness/claude-real "$@"
+fi
+
+SYSTEM_ALLOWLIST=/etc/harness/allowlist
+PROJECT_ALLOWLIST_REL=.devcontainer/allowlist.extra
+CLAUDE_STATE=/home/node/.claude
+JAIL_CACHE=/home/node/.jail-cache
+ENTRY=/usr/local/lib/harness/jail-entry
+
+# Raiz do projeto: a jaula sempre parte da raiz do repositório, para o .git
+# ficar visível (e protegido) lá dentro.
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$root"
+
+# --- o que executar dentro da jaula -----------------------------------------
+cmd=()
+if [[ "${1:-}" == "--run" ]]; then
+  shift
+  cmd=("$@")
+else
+  # A jaula é a fronteira: o Claude roda sem prompts de permissão, a não ser que
+  # você escolha outro modo (--permission-mode ...) ou defina HARNESS_PROMPTS=1.
+  bypass=(--dangerously-skip-permissions)
+  if [[ "${HARNESS_PROMPTS:-}" == 1 ]]; then bypass=(); fi
+  for a in "$@"; do
+    case "$a" in
+      --dangerously-skip-permissions|--permission-mode|--permission-mode=*) bypass=() ;;
+    esac
+  done
+  cmd=(/usr/local/lib/harness/claude-real ${bypass[@]+"${bypass[@]}"} "$@")
+fi
+
+args=(--no-network)
+
+# --- allowlist ---------------------------------------------------------------
+read_hosts() { [[ -f "$1" ]] && grep -Ev '^\s*(#|$)' "$1" | awk '{print $1}'; }
+while read -r host; do
+  [[ -n "$host" ]] && args+=(--allow-host "$host")
+done < <(read_hosts "$SYSTEM_ALLOWLIST"; read_hosts "$root/$PROJECT_ALLOWLIST_REL")
+
+# --- caminhos somente leitura dentro do projeto ------------------------------
+# Tudo que é executado/lido FORA da jaula (git do VS Code, tasks, rebuild do
+# container) não pode ser gravado pelo agente.
+for rel in .git/hooks .git/config .devcontainer .vscode; do
+  [[ -e "$root/$rel" ]] && args+=(--map "$root/$rel")
+done
+
+# --- estado e caches persistentes (volumes nomeados) -------------------------
+args+=(--claude-dir "$CLAUDE_STATE" --rw-map "$JAIL_CACHE")
+args+=(
+  --env HARNESS_IN_JAIL=1
+  --env "CLAUDE_CONFIG_DIR=$CLAUDE_STATE"
+  --env DISABLE_AUTOUPDATER=1
+  --env CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+  --env COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+  --env "COREPACK_HOME=$JAIL_CACHE/corepack"
+  --env "npm_config_cache=$JAIL_CACHE/npm"
+  --env "npm_config_store_dir=$JAIL_CACHE/pnpm-store"
+  --env "HARNESS_JAIL_CACHE=$JAIL_CACHE"
+)
+for v in TERM COLORTERM LANG; do
+  [[ -n "${!v:-}" ]] && args+=(--env "$v")
+done
+
+# --- identidade git (commits saem só com o usuário humano) -------------------
+gname="$(git config --global user.name 2>/dev/null || true)"
+gmail="$(git config --global user.email 2>/dev/null || true)"
+if [[ -n "$gname" && -n "$gmail" ]]; then
+  args+=(--env "GIT_AUTHOR_NAME=$gname" --env "GIT_COMMITTER_NAME=$gname"
+         --env "GIT_AUTHOR_EMAIL=$gmail" --env "GIT_COMMITTER_EMAIL=$gmail")
+fi
+
+if [[ "${HARNESS_JAIL_DRY_RUN:-}" == 1 ]]; then
+  args=(--dry-run "${args[@]}")
+fi
+
+exec ai-jail "${args[@]}" -- "$ENTRY" "${cmd[@]}"

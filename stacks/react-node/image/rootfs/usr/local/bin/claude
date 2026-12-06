@@ -1,0 +1,3 @@
+#!/bin/sh
+# Shim: no harness o Claude Code só roda dentro da jaula.
+exec /usr/local/bin/claude-jail "$@"

@@ -27,6 +27,7 @@ grep -q '^Seccomp:[[:space:]]*2' /proc/self/status && ok "seccomp ativo" || bad 
 [ "$(id -u)" -ne 0 ] && ok "usuário não-root ($(id -un))" || bad "rodando como root"
 [ "$(readlink -f "$(command -v claude)")" = /usr/local/bin/claude ] && ok "'claude' no PATH é o shim da jaula" || bad "'claude' no PATH não passa pela jaula"
 [ -f /etc/claude-code/managed-settings.json ] && ok "managed settings presentes" || bad "managed settings ausentes"
+[ -f /etc/claude-code/CLAUDE.md ] && ok "regras do ambiente (CLAUDE.md gerenciado) presentes" || bad "/etc/claude-code/CLAUDE.md ausente"
 [ "$(git config core.hooksPath 2>/dev/null)" = /usr/local/share/harness/no-git-hooks ] \
   && ok "git fora da jaula ignora .git/hooks do projeto" \
   || bad "git fora da jaula executa .git/hooks (remoteEnv GIT_CONFIG_* ausente)"
@@ -61,6 +62,7 @@ expect_block "github.com bloqueado"         'curl -sS -o /dev/null --max-time 15
 expect_block "sem rota direta (ignora proxy)" 'curl -sS -o /dev/null --max-time 15 --noproxy "*" https://api.anthropic.com'
 expect_ok    "npm pelo proxy"               'npm view react version'
 expect_ok    "JVM pelo proxy (Maven Central)" 'java /usr/local/lib/harness/HttpCheck.java https://repo.maven.apache.org/maven2/'
+expect_ok    "regras do ambiente visíveis na jaula" 'test -r /etc/claude-code/CLAUDE.md'
 expect_ok    "claude disponível na jaula"   '/usr/local/lib/harness/claude-real --version'
 
 marker="doctor-$$"
