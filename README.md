@@ -67,7 +67,7 @@ O `claude` abre com `--dangerously-skip-permissions` por padrão: a jaula é a
 fronteira. Para outro modo, passe `--permission-mode <modo>` ou rode com
 `HARNESS_PROMPTS=1 claude`.
 
-## Stack react-spring (0.1.5)
+## Stack react-spring (0.1.6)
 
 | Item | Versão |
 |---|---|

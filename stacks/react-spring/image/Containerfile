@@ -74,9 +74,12 @@ COPY rootfs/ /
 RUN set -eux; \
     chmod 0755 /usr/local/bin/claude /usr/local/bin/claude-jail \
                /usr/local/bin/harness-doctor /usr/local/bin/harness-postgres \
-               /usr/local/lib/harness/jail-entry; \
+               /usr/local/lib/harness/jail-entry \
+               /usr/local/lib/harness/maven-check/mvnw; \
     chmod 0644 /etc/claude-code/managed-settings.json /etc/claude-code/CLAUDE.md \
-               /etc/harness/allowlist; \
+               /etc/harness/allowlist \
+               /usr/local/lib/harness/maven-check/pom.xml \
+               /usr/local/lib/harness/maven-check/.mvn/wrapper/maven-wrapper.properties; \
     install -d -m 0755 /usr/local/share/harness/no-git-hooks; \
     # Pontos de montagem dos volumes nomeados (o Podman copia a posse daqui).
     install -d -o node -g node -m 0700 /home/node/.claude /home/node/.local/share/pgdata; \

@@ -47,7 +47,7 @@ Fluxo de execução do `claude`:
   - react-node: liga `NODE_USE_ENV_PROXY=1` (o `fetch`/`http` nativo ignora a variável sem isso) e põe `localhost` no `NO_PROXY`.
 
 Conexões entre arquivos que precisam mudar juntas:
-- Novo script em `rootfs/usr/local/bin` → adicionar ao `chmod` do `Containerfile`.
+- Novo script em `rootfs/usr/local/bin` ou novo arquivo em `rootfs/usr/local/lib/harness/` → adicionar ao `chmod` do `Containerfile`.
 - Nova ferramenta de build com cache → env var em `claude-jail` apontando para `$JAIL_CACHE` (e, se precisar de proxy, tratar em `jail-entry`), com verificação no `harness-doctor` de que ela sai pelo proxy.
 - Nova stack → copiar uma existente, adaptar `Containerfile`, `jail-entry`, allowlist, checagens de runtime do `harness-doctor` e portas/extensões do `devcontainer.json`; adicionar seção no `README.md`.
 - Novo controle de segurança → adicionar verificação correspondente em `harness-doctor`.

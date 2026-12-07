@@ -62,9 +62,11 @@ expect_block "github.com bloqueado"         'curl -sS -o /dev/null --max-time 15
 expect_block "sem rota direta (ignora proxy)" 'curl -sS -o /dev/null --max-time 15 --noproxy "*" https://api.anthropic.com'
 expect_ok    "npm pelo proxy"               'npm view react version'
 expect_ok    "JVM pelo proxy (Maven Central)" 'java /usr/local/lib/harness/HttpCheck.java https://repo.maven.apache.org/maven2/'
-# Confere o settings.xml gerado pelo jail-entry. O teste real (./mvnw baixando
-# dependências) fica para quando existir o esqueleto de projeto.
-expect_ok    "Maven com proxy (settings.xml)" 'grep -q "<proxies>" "$HOME/.m2/settings.xml" && grep -q "<localRepository>$HARNESS_M2_REPO</localRepository>" "$HOME/.m2/settings.xml"'
+# Maven de ponta a ponta com o mini-projeto da imagem (copiado, pois a imagem não
+# é gravável). O repositório local vazio obriga a resolver pela rede, pelo
+# settings.xml do jail-entry. A distribuição do Maven fica no $MAVEN_USER_HOME:
+# o download pelo mvnw só é testado na primeira execução.
+expect_ok    "Maven pelo proxy (mvnw + settings.xml)" 't=$(mktemp -d) && cp -R /usr/local/lib/harness/maven-check/. "$t" && cd "$t" && ./mvnw -B -q -Dmaven.repo.local="$t/repo" dependency:resolve; r=$?; cd /; rm -rf "$t"; exit $r'
 expect_ok    "regras do ambiente visíveis na jaula" 'test -r /etc/claude-code/CLAUDE.md'
 expect_ok    "claude disponível na jaula"   '/usr/local/lib/harness/claude-real --version'
 
