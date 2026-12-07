@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Postgres de desenvolvimento para uso HUMANO (bootRun, inspeção manual).
+# Postgres de desenvolvimento para uso HUMANO (spring-boot:run, inspeção manual).
 # Roda no container, fora da jaula; o agente não o alcança (a jaula tem netns
 # próprio) e usa Postgres embutido nos testes.
 #

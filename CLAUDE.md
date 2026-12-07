@@ -41,7 +41,7 @@ Duas camadas de isolamento:
 
 Fluxo de execução do `claude`:
 - O `Containerfile` remove o binário real do PATH e o liga em `/usr/local/lib/harness/claude-real`; `/usr/local/bin/claude` é um shim para `claude-jail`.
-- `claude-jail` sobe sempre a partir da raiz do repo git, monta allowlist (`/etc/harness/allowlist` + `.devcontainer/allowlist.extra` do projeto), volumes persistentes (`/home/node/.claude` para login, `/home/node/.jail-cache` para Gradle/npm/pnpm/corepack/m2) e injeta `--dangerously-skip-permissions` salvo se `HARNESS_PROMPTS=1` ou `--permission-mode` for passado. `HARNESS_IN_JAIL=1` evita jaula aninhada.
+- `claude-jail` sobe sempre a partir da raiz do repo git, monta allowlist (`/etc/harness/allowlist` + `.devcontainer/allowlist.extra` do projeto), volumes persistentes (`/home/node/.claude` para login, `/home/node/.jail-cache` para Maven/npm/pnpm/corepack) e injeta `--dangerously-skip-permissions` salvo se `HARNESS_PROMPTS=1` ou `--permission-mode` for passado. `HARNESS_IN_JAIL=1` evita jaula aninhada.
 - `jail-entry` roda dentro da jaula antes do comando e faz a ponte entre o proxy do ai-jail (`HTTPS_PROXY`) e o runtime da stack. É a parte que mais muda entre stacks:
   - react-spring: traduz para `JAVA_TOOL_OPTIONS` (a JVM ignora a variável) e gera `~/.m2/settings.xml` com proxy e repositório local no cache (Maven ignora as propriedades da JVM).
   - react-node: liga `NODE_USE_ENV_PROXY=1` (o `fetch`/`http` nativo ignora a variável sem isso) e põe `localhost` no `NO_PROXY`.
@@ -60,7 +60,7 @@ Conexões entre arquivos que precisam mudar juntas:
 - O agente não alcança o Postgres do container (netns próprio); testes usam Postgres embutido na mesma major (17): Zonky na react-spring, `embedded-postgres`/PGlite (via npm) na react-node.
 - Caches da jaula ficam separados dos do humano, para o agente não plantar init scripts que rodem nos builds de fora.
 - Processos fora da jaula ignoram hooks e fsmonitor do repo (`remoteEnv` `GIT_CONFIG_*` → `core.hooksPath=/usr/local/share/harness/no-git-hooks`); tasks automáticas e autofetch do VS Code desligados.
-- Tudo que o humano executa fora da jaula (`./gradlew bootRun`, `pnpm dev`) só tem a camada 1 como fronteira.
+- Tudo que o humano executa fora da jaula (`./mvnw spring-boot:run`, `pnpm dev`) só tem a camada 1 como fronteira.
 
 ## Pendências conhecidas
 
