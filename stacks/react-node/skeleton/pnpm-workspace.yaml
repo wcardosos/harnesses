@@ -1,0 +1,10 @@
+packages:
+  - contract
+  - apps/*
+
+# pnpm só roda build scripts de dependências liberadas aqui.
+allowBuilds:
+  # Recria os symlinks das libs do Postgres embutido (testes do backend).
+  '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/linux-arm64': true
+  esbuild: true

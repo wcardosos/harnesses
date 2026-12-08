@@ -1,0 +1,30 @@
+openapi: 3.1.0
+info:
+  title: skeleton-react-node
+  version: 0.1.0
+servers:
+  - url: /api
+paths:
+  /ping:
+    get:
+      operationId: ping
+      summary: Verifica a API e a conexão com o banco
+      responses:
+        '200':
+          description: API e banco respondendo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ping'
+components:
+  schemas:
+    Ping:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        database:
+          type: string
+          enum: [ok]
