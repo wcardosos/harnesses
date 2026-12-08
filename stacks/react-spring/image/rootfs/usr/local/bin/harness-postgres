@@ -15,7 +15,8 @@ case "${1:-start}" in
   start)
     if [[ ! -s "$PGDATA/PG_VERSION" ]]; then
       echo "harness-postgres: inicializando cluster em $PGDATA"
-      initdb -D "$PGDATA" -U postgres --auth=trust --encoding=UTF8 >/dev/null
+      # Locale fixo: o LANG herdado do host (ex.: en_US.UTF-8) não existe na imagem.
+      initdb -D "$PGDATA" -U postgres --auth=trust --encoding=UTF8 --locale=C.UTF-8 >/dev/null
     fi
     if ! pg_ctl -D "$PGDATA" status >/dev/null 2>&1; then
       pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" -w \
