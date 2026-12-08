@@ -14,6 +14,7 @@ Não há build de aplicação, lint nem suíte de testes. A verificação é fei
 bin/harness list                              # stacks e nome da imagem
 bin/harness build react-spring                # podman build -> localhost/harness-react-spring:<VERSION>
 bin/harness init react-spring ~/proj/app      # copia template/.devcontainer e troca __HARNESS_IMAGE__
+bin/harness new react-node ~/proj/app app     # copia skeleton/, troca o nome, roda init e git init
 # stacks: react-spring (React + Spring Boot/JVM), react-node (React + Node, backend livre)
 ```
 
@@ -30,7 +31,7 @@ Para validar uma mudança em `stacks/<stack>/image/`, é preciso `harness build`
 
 ## Arquitetura
 
-Cada stack (`stacks/<stack>/`) é autocontida: `image/` (contexto do `podman build`) e `template/.devcontainer`. Os scripts comuns (`claude-jail`, `harness-doctor`, `harness-postgres`, `gen-seccomp.py`, `managed-settings.json`, `etc/claude-code/CLAUDE.md`) são **cópias** por stack: mudança em um deles precisa ser replicada nas outras stacks. A única peça compartilhada de fato é `template/CLAUDE.md` (raiz), o modelo que o `harness init` copia para o projeto quando ele não tem um.
+Cada stack (`stacks/<stack>/`) é autocontida: `image/` (contexto do `podman build`), `template/.devcontainer` e, opcionalmente, `skeleton/` (projeto inicial usado pelo `harness new`; hoje só na react-node). O `skeleton/` é copiado **uma vez** e vira código do projeto; o `template/` é o que se reaplica/atualiza. O esqueleto tem `CLAUDE.md`, `pnpm-lock.yaml` e `pnpm verify` próprios. Valide mudanças nele com `harness new` num diretório temporário + `pnpm install && pnpm verify`, dentro da jaula. O nome `skeleton-react-node` (`SKELETON_PLACEHOLDER` em `bin/harness`) é trocado pelo nome do projeto. Os scripts comuns (`claude-jail`, `harness-doctor`, `harness-postgres`, `gen-seccomp.py`, `managed-settings.json`, `etc/claude-code/CLAUDE.md`) são **cópias** por stack: mudança em um deles precisa ser replicada nas outras stacks. A única peça compartilhada de fato é `template/CLAUDE.md` (raiz), o modelo que o `harness init` copia para o projeto quando ele não tem um.
 
 Há dois CLAUDE.md voltados ao agente que usa o harness, além deste: `image/rootfs/etc/claude-code/CLAUDE.md` (regras da jaula, carregado pelo Claude Code como instrução gerenciada; deve continuar agnóstico de stack) e `template/CLAUDE.md` (esqueleto do projeto, sem repetir as regras da jaula). Mudou uma regra de segurança → refletir nas regras da jaula.
 
@@ -52,6 +53,7 @@ Conexões entre arquivos que precisam mudar juntas:
 - Nova stack → copiar uma existente, adaptar `Containerfile`, `jail-entry`, allowlist, checagens de runtime do `harness-doctor` e portas/extensões do `devcontainer.json`; adicionar seção no `README.md`.
 - Novo controle de segurança → adicionar verificação correspondente em `harness-doctor`.
 - Mudança de versão de ferramenta (`ARG`s do `Containerfile`) → bump em `stacks/<stack>/VERSION` (define a tag da imagem) e na tabela do `README.md`.
+- Mudança de versão de ferramenta na imagem react-node → conferir o esqueleto: `engines.node` (Node 24), `packageManager` (pnpm do corepack da imagem) e `embedded-postgres` (mesma major do Postgres, 17).
 
 ## Invariantes de segurança (não quebrar)
 

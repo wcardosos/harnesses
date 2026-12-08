@@ -35,7 +35,14 @@ Todo `claude` passa pela jaula: o binário real sai do PATH e o comando
 ```bash
 bin/harness build react-spring                 # uma vez por versão da stack
 bin/harness init react-spring ~/projetos/app   # instala o .devcontainer
+bin/harness new react-node ~/projetos/app app  # projeto novo a partir do esqueleto
 ```
+
+O `init` instala só o `.devcontainer` num projeto que já existe. O `new` cria o
+diretório a partir do esqueleto da stack (`stacks/<stack>/skeleton/`, se
+houver), troca o nome do esqueleto pelo nome informado
+(`^[a-z][a-z0-9-]*$`), roda o `init` e um `git init` sem commit. O esqueleto é
+copiado uma vez: daí em diante o código é do projeto.
 
 Stacks disponíveis: `react-spring` e `react-node` (`bin/harness list`).
 
@@ -67,7 +74,7 @@ O `claude` abre com `--dangerously-skip-permissions` por padrão: a jaula é a
 fronteira. Para outro modo, passe `--permission-mode <modo>` ou rode com
 `HARNESS_PROMPTS=1 claude`.
 
-## Stack react-spring (0.1.6)
+## Stack react-spring (0.1.7)
 
 | Item | Versão |
 |---|---|
@@ -87,7 +94,7 @@ fronteira. Para outro modo, passe `--permission-mode <modo>` ou rode com
 - **Caches da jaula** (Maven, npm, pnpm, corepack) ficam em volume separado
   dos seus, para o agente não plantar init scripts que rodem nos seus builds.
 
-## Stack react-node (0.1.0)
+## Stack react-node (0.2.0)
 
 Frontend React e backend Node com framework livre (Express, Nest, Fastify,
 Hono etc.). Os mesmos controles da react-spring, sem a JVM.
@@ -113,6 +120,22 @@ Hono etc.). Os mesmos controles da react-spring, sem a JVM.
   banco usam Postgres embutido distribuído pelo npm (`embedded-postgres`,
   ou PGlite), com a mesma major (17).
 - **Portas:** 3000 (backend) e 5173 (Vite).
+
+### Esqueleto (`harness new react-node`)
+
+Monorepo pnpm em `stacks/react-node/skeleton/`:
+
+- `contract/`: contrato OpenAPI 3.1 _spec-first_. Os tipos TypeScript são
+  gerados com `openapi-typescript`.
+- `apps/api/`: Fastify 5 com `fastify-openapi-glue`, que gera as rotas a partir
+  do contrato sob `/api`. É um monólito modular: o `dependency-cruiser` proíbe
+  importar internos de outro módulo. Usa Drizzle ORM e testes com Vitest sobre
+  `embedded-postgres` 17.
+- `apps/web/`: Vite + React + React Router, com cliente `openapi-fetch`
+  tipado pelo contrato.
+
+`pnpm verify` roda generate, lint, typecheck, test e build. Para usar outro
+framework de backend, crie o projeto do seu jeito e rode só o `harness init`.
 
 ## O que roda fora da jaula
 
