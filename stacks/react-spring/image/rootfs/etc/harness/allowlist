@@ -13,9 +13,3 @@ registry.npmjs.org
 # Maven Central (dependências Java, binários do Postgres embutido)
 repo.maven.apache.org
 repo1.maven.org
-
-# Gradle (wrapper e plugin portal)
-services.gradle.org
-downloads.gradle.org
-plugins.gradle.org
-plugins-artifacts.gradle.org

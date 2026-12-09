@@ -14,6 +14,7 @@ Não há build de aplicação, lint nem suíte de testes. A verificação é fei
 bin/harness list                              # stacks e nome da imagem
 bin/harness build react-spring                # podman build -> localhost/harness-react-spring:<VERSION>
 bin/harness init react-spring ~/proj/app      # copia template/.devcontainer e troca __HARNESS_IMAGE__
+bin/harness new react-node ~/proj/app app     # copia skeleton/, troca o nome, roda init e git init
 # stacks: react-spring (React + Spring Boot/JVM), react-node (React + Node, backend livre)
 ```
 
@@ -30,7 +31,7 @@ Para validar uma mudança em `stacks/<stack>/image/`, é preciso `harness build`
 
 ## Arquitetura
 
-Cada stack (`stacks/<stack>/`) é autocontida: `image/` (contexto do `podman build`) e `template/.devcontainer`. Os scripts comuns (`claude-jail`, `harness-doctor`, `harness-postgres`, `gen-seccomp.py`, `managed-settings.json`, `etc/claude-code/CLAUDE.md`) são **cópias** por stack: mudança em um deles precisa ser replicada nas outras stacks. A única peça compartilhada de fato é `template/CLAUDE.md` (raiz), o modelo que o `harness init` copia para o projeto quando ele não tem um.
+Cada stack (`stacks/<stack>/`) é autocontida: `image/` (contexto do `podman build`), `template/.devcontainer` e, opcionalmente, `skeleton/` (projeto inicial usado pelo `harness new`; hoje só na react-node). O `skeleton/` é copiado **uma vez** e vira código do projeto; o `template/` é o que se reaplica/atualiza. O esqueleto tem `CLAUDE.md`, `pnpm-lock.yaml` e `pnpm verify` próprios. Valide mudanças nele com `harness new` num diretório temporário + `pnpm install && pnpm verify`, dentro da jaula. O nome `skeleton-react-node` (`SKELETON_PLACEHOLDER` em `bin/harness`) é trocado pelo nome do projeto. Os scripts comuns (`claude-jail`, `harness-doctor`, `harness-postgres`, `gen-seccomp.py`, `managed-settings.json`, `etc/claude-code/CLAUDE.md`) são **cópias** por stack: mudança em um deles precisa ser replicada nas outras stacks. A única peça compartilhada de fato é `template/CLAUDE.md` (raiz), o modelo que o `harness init` copia para o projeto quando ele não tem um.
 
 Há dois CLAUDE.md voltados ao agente que usa o harness, além deste: `image/rootfs/etc/claude-code/CLAUDE.md` (regras da jaula, carregado pelo Claude Code como instrução gerenciada; deve continuar agnóstico de stack) e `template/CLAUDE.md` (esqueleto do projeto, sem repetir as regras da jaula). Mudou uma regra de segurança → refletir nas regras da jaula.
 
@@ -41,17 +42,18 @@ Duas camadas de isolamento:
 
 Fluxo de execução do `claude`:
 - O `Containerfile` remove o binário real do PATH e o liga em `/usr/local/lib/harness/claude-real`; `/usr/local/bin/claude` é um shim para `claude-jail`.
-- `claude-jail` sobe sempre a partir da raiz do repo git, monta allowlist (`/etc/harness/allowlist` + `.devcontainer/allowlist.extra` do projeto), volumes persistentes (`/home/node/.claude` para login, `/home/node/.jail-cache` para Gradle/npm/pnpm/corepack/m2) e injeta `--dangerously-skip-permissions` salvo se `HARNESS_PROMPTS=1` ou `--permission-mode` for passado. `HARNESS_IN_JAIL=1` evita jaula aninhada.
+- `claude-jail` sobe sempre a partir da raiz do repo git, monta allowlist (`/etc/harness/allowlist` + `.devcontainer/allowlist.extra` do projeto), volumes persistentes (`/home/node/.claude` para login, `/home/node/.jail-cache` para Maven/npm/pnpm/corepack) e injeta `--dangerously-skip-permissions` salvo se `HARNESS_PROMPTS=1` ou `--permission-mode` for passado. `HARNESS_IN_JAIL=1` evita jaula aninhada.
 - `jail-entry` roda dentro da jaula antes do comando e faz a ponte entre o proxy do ai-jail (`HTTPS_PROXY`) e o runtime da stack. É a parte que mais muda entre stacks:
   - react-spring: traduz para `JAVA_TOOL_OPTIONS` (a JVM ignora a variável) e gera `~/.m2/settings.xml` com proxy e repositório local no cache (Maven ignora as propriedades da JVM).
   - react-node: liga `NODE_USE_ENV_PROXY=1` (o `fetch`/`http` nativo ignora a variável sem isso) e põe `localhost` no `NO_PROXY`.
 
 Conexões entre arquivos que precisam mudar juntas:
-- Novo script em `rootfs/usr/local/bin` → adicionar ao `chmod` do `Containerfile`.
+- Novo script em `rootfs/usr/local/bin` ou novo arquivo em `rootfs/usr/local/lib/harness/` → adicionar ao `chmod` do `Containerfile`.
 - Nova ferramenta de build com cache → env var em `claude-jail` apontando para `$JAIL_CACHE` (e, se precisar de proxy, tratar em `jail-entry`), com verificação no `harness-doctor` de que ela sai pelo proxy.
 - Nova stack → copiar uma existente, adaptar `Containerfile`, `jail-entry`, allowlist, checagens de runtime do `harness-doctor` e portas/extensões do `devcontainer.json`; adicionar seção no `README.md`.
 - Novo controle de segurança → adicionar verificação correspondente em `harness-doctor`.
 - Mudança de versão de ferramenta (`ARG`s do `Containerfile`) → bump em `stacks/<stack>/VERSION` (define a tag da imagem) e na tabela do `README.md`.
+- Mudança de versão de ferramenta na imagem react-node → conferir o esqueleto: `engines.node` (Node 24), `packageManager` (pnpm do corepack da imagem) e `embedded-postgres` (mesma major do Postgres, 17).
 
 ## Invariantes de segurança (não quebrar)
 
@@ -60,7 +62,7 @@ Conexões entre arquivos que precisam mudar juntas:
 - O agente não alcança o Postgres do container (netns próprio); testes usam Postgres embutido na mesma major (17): Zonky na react-spring, `embedded-postgres`/PGlite (via npm) na react-node.
 - Caches da jaula ficam separados dos do humano, para o agente não plantar init scripts que rodem nos builds de fora.
 - Processos fora da jaula ignoram hooks e fsmonitor do repo (`remoteEnv` `GIT_CONFIG_*` → `core.hooksPath=/usr/local/share/harness/no-git-hooks`); tasks automáticas e autofetch do VS Code desligados.
-- Tudo que o humano executa fora da jaula (`./gradlew bootRun`, `pnpm dev`) só tem a camada 1 como fronteira.
+- Tudo que o humano executa fora da jaula (`./mvnw spring-boot:run`, `pnpm dev`) só tem a camada 1 como fronteira.
 
 ## Pendências conhecidas
 

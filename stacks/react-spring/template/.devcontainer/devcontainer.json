@@ -24,7 +24,7 @@
     "source=harness-${devcontainerId}-claude,target=/home/node/.claude,type=volume",
     // Dados do Postgres de uso humano.
     "source=harness-${devcontainerId}-pgdata,target=/home/node/.local/share/pgdata,type=volume",
-    // Caches de dependências usados só pela jaula (Gradle, npm, pnpm, corepack).
+    // Caches de dependências usados só pela jaula (Maven, npm, pnpm, corepack).
     "source=harness-${devcontainerId}-jailcache,target=/home/node/.jail-cache,type=volume"
   ],
 

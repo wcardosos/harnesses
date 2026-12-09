@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Postgres de desenvolvimento para uso HUMANO (bootRun, inspeção manual).
+# Postgres de desenvolvimento para uso HUMANO (spring-boot:run, inspeção manual).
 # Roda no container, fora da jaula; o agente não o alcança (a jaula tem netns
 # próprio) e usa Postgres embutido nos testes.
 #
@@ -15,7 +15,8 @@ case "${1:-start}" in
   start)
     if [[ ! -s "$PGDATA/PG_VERSION" ]]; then
       echo "harness-postgres: inicializando cluster em $PGDATA"
-      initdb -D "$PGDATA" -U postgres --auth=trust --encoding=UTF8 >/dev/null
+      # Locale fixo: o LANG herdado do host (ex.: en_US.UTF-8) não existe na imagem.
+      initdb -D "$PGDATA" -U postgres --auth=trust --encoding=UTF8 --locale=C.UTF-8 >/dev/null
     fi
     if ! pg_ctl -D "$PGDATA" status >/dev/null 2>&1; then
       pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" -w \

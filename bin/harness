@@ -3,11 +3,14 @@
 #
 #   harness build <stack>               constrói localhost/harness-<stack>:<versão>
 #   harness init  <stack> <projeto>     copia o .devcontainer da stack para o projeto
+#   harness new   <stack> <dir> <nome>  cria projeto a partir do esqueleto da stack
 #   harness list                        lista as stacks
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 STACKS="$HERE/stacks"
+# Nome do esqueleto, trocado pelo nome do projeto no `harness new`.
+SKELETON_PLACEHOLDER="skeleton-react-node"
 
 die() { echo "harness: $*" >&2; exit 1; }
 
@@ -34,7 +37,9 @@ cmd_init() {
   [[ -n "$target" ]] || die "informe o diretório do projeto"
   [[ -d "$target" ]] || die "diretório não existe: $target"
   [[ ! -e "$target/.devcontainer" ]] || die "$target/.devcontainer já existe; remova ou atualize manualmente"
-  podman image exists "$(image_ref "$1")" || echo "harness: aviso: imagem $(image_ref "$1") ainda não construída (harness build $1)"
+  # Sem podman (ex.: dentro do container), não dá para checar a imagem.
+  ! command -v podman >/dev/null \
+    || podman image exists "$(image_ref "$1")" || echo "harness: aviso: imagem $(image_ref "$1") ainda não construída (harness build $1)"
 
   cp -r "$dir/template/.devcontainer" "$target/.devcontainer"
   sed -i "s|__HARNESS_IMAGE__|$(image_ref "$1")|" "$target/.devcontainer/devcontainer.json"
@@ -50,15 +55,53 @@ cmd_init() {
   echo "harness: abra a pasta no VS Code e use 'Dev Containers: Reopen in Container'"
 }
 
+# Cópia única: depois de criado, o projeto é do usuário (o esqueleto não é
+# reaplicado, ao contrário do .devcontainer do template).
+cmd_new() {
+  local dir target name
+  dir="$(stack_dir "${1:-}")"
+  target="${2:-}"
+  name="${3:-}"
+  [[ -n "$target" && -n "$name" ]] || die "uso: harness new <stack> <dir> <nome>"
+  [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] || die "nome inválido: $name (use [a-z][a-z0-9-]*)"
+  [[ -d "$dir/skeleton" ]] || die "a stack $1 não tem esqueleto (use harness init num projeto existente)"
+  [[ ! -e "$target" ]] || die "destino já existe: $target"
+
+  mkdir -p "$target"
+  tar -C "$dir/skeleton" \
+    --exclude=node_modules --exclude=dist --exclude=coverage \
+    --exclude=contract/src/schema.d.ts \
+    -cf - . | tar -C "$target" -xf -
+  { grep -rlZF "$SKELETON_PLACEHOLDER" "$target" || true; } \
+    | xargs -0 -r sed -i "s|$SKELETON_PLACEHOLDER|$name|g"
+  echo "harness: projeto $name criado em $target"
+
+  cmd_init "$1" "$target"
+  git -C "$target" init -q
+  cat <<MSG
+harness: próximos passos
+  cd $target
+  # abra no VS Code e use 'Dev Containers: Reopen in Container'; no terminal:
+  pnpm install && pnpm verify
+  pnpm db:migrate && pnpm dev     # api :3000, web :5173
+MSG
+}
+
 cmd_list() {
   for d in "$STACKS"/*/; do
-    s="$(basename "$d")"; echo "$s  $(image_ref "$s")"
+    s="$(basename "$d")"
+    if [[ -d "$d/skeleton" ]]; then
+      echo "$s  $(image_ref "$s")  (esqueleto)"
+    else
+      echo "$s  $(image_ref "$s")"
+    fi
   done
 }
 
 case "${1:-}" in
   build) shift; cmd_build "$@" ;;
   init)  shift; cmd_init "$@" ;;
+  new)   shift; cmd_new "$@" ;;
   list)  cmd_list ;;
   *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Roda DENTRO da jaula, antes do comando final.
-# JVM (Gradle, Maven, testes) ignora HTTPS_PROXY: traduz o proxy do ai-jail
+# JVM (Maven, testes) ignora HTTPS_PROXY: traduz o proxy do ai-jail
 # para propriedades de sistema Java. A porta é lida em tempo de execução.
 p="${HTTPS_PROXY:-${https_proxy:-}}"
 if [ -n "$p" ]; then
@@ -30,5 +30,5 @@ if [ -n "${HARNESS_M2_REPO:-}" ]; then
     echo '</settings>'
   } > "$HOME/.m2/settings.xml"
 fi
-mkdir -p "${GRADLE_USER_HOME:-/tmp}" "${COREPACK_HOME:-/tmp}" 2>/dev/null || true
+mkdir -p "${COREPACK_HOME:-/tmp}" 2>/dev/null || true
 exec "$@"
